@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>RZ Short URL</title>
+  <style>
+    :root{--bg:#f8fafc;--fg:#0f172a;--muted:#6b7280;--primary:#2563eb;--card:#ffffff;--border:#e5e7eb;}
+    body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif;background:var(--bg);color:var(--fg);}
+    .wrap{max-width:680px;margin:56px auto;padding:20px;}
+    .card{background:var(--card);border:1px solid var(--border);border-radius:16px;box-shadow:0 6px 24px rgba(0,0,0,.06);padding:24px;}
+    h1{margin:0 0 8px 0;font-size:28px;}
+    p.lead{margin:0 0 24px 0;color:var(--muted)}
+    .row{display:grid;gap:12px}
+    input[type=url]{padding:14px;border:1px solid var(--border);border-radius:12px;font-size:16px;width:100%;}
+    button{padding:14px;border:none;border-radius:12px;background:var(--primary);color:#fff;font-weight:600;cursor:pointer}
+    button:disabled{opacity:.6;cursor:not-allowed}
+    .result{margin-top:16px;padding:14px;border:1px solid var(--border);border-radius:12px;background:#f0fdf4;display:none;align-items:center;gap:12px;flex-wrap:wrap}
+    .error{margin-top:16px;padding:14px;border:1px solid #fecaca;border-radius:12px;background:#fef2f2;color:#991b1b;display:none}
+    .tools{display:flex;gap:8px;flex-wrap:wrap}
+    .copy{padding:8px 12px;border:1px solid var(--border);background:#fff;border-radius:10px;color:var(--fg);cursor:pointer}
+    .qr{margin-top:12px;display:none}
+    footer{margin-top:16px;color:var(--muted);font-size:12px;text-align:center}
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="card">
+      <h1>RZ Short URL</h1>
+      <p class="lead">Pemendek URL gratis berbasis GitHub Pages (tanpa backend).</p>
+
+      <div class="row">
+        <input id="longUrl" type="url" placeholder="Tempel URL lengkap (https://...)" required />
+        <button id="shortenBtn">Shorten</button>
+      </div>
+
+      <div id="error" class="error"></div>
+
+      <div id="result" class="result">
+        <span><strong>Shortlink:</strong> <a id="shortLink" href="#" target="_blank" rel="noopener"></a></span>
+        <div class="tools">
+          <button id="copyBtn" class="copy">Copy</button>
+          <a id="openBtn" class="copy" target="_blank" rel="noopener">Buka</a>
+        </div>
+      </div>
+
+      <div id="qrWrap" class="qr">
+        <img id="qrImg" alt="QR code" width="200" height="200" />
+      </div>
+
+      <footer>Powered by CleanURI API. Kode ini berjalan 100% di browser.</footer>
+    </div>
+  </div>
+
+  <script>
+    const input = document.getElementById('longUrl');
+    const btn = document.getElementById('shortenBtn');
+    const box = document.getElementById('result');
+    const a = document.getElementById('shortLink');
+    const err = document.getElementById('error');
+    const copyBtn = document.getElementById('copyBtn');
+    const openBtn = document.getElementById('openBtn');
+    const qrWrap = document.getElementById('qrWrap');
+    const qrImg = document.getElementById('qrImg');
+
+    function validHttpUrl(url) {
+      try {
+        const u = new URL(url);
+        return u.protocol === 'http:' || u.protocol === 'https:';
+      } catch { return false; }
+    }
+
+    async function shorten() {
+      err.style.display = 'none';
+      box.style.display = 'none';
+      qrWrap.style.display = 'none';
+
+      const url = input.value.trim();
+      if (!validHttpUrl(url)) {
+        err.textContent = 'URL tidak valid. Gunakan format http(s)://';
+        err.style.display = 'block';
+        return;
+      }
+
+      btn.disabled = true;
+      btn.textContent = 'Memproses...';
+
+      try {
+        // API CORS-friendly: https://cleanuri.com/api/v1/shorten
+        const res = await fetch('https://cleanuri.com/api/v1/shorten', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8' },
+          body: 'url=' + encodeURIComponent(url)
+        });
+
+        const data = await res.json();
+        if (!res.ok || data.error) {
+          throw new Error(data.error || 'Gagal memendekkan URL');
+        }
+
+        const shortUrl = data.result_url;
+        a.href = shortUrl;
+        a.textContent = shortUrl;
+        openBtn.href = shortUrl;
+
+        box.style.display = 'flex';
+
+        // QR code (gratis) via goqr.me API
+        qrImg.src = 'https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=' + encodeURIComponent(shortUrl);
+        qrWrap.style.display = 'block';
+
+      } catch (e) {
+        err.textContent = e.message || 'Terjadi kesalahan.';
+        err.style.display = 'block';
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Shorten';
+      }
+    }
+
+    btn.addEventListener('click', shorten);
+    input.addEventListener('keydown', (e) => { if (e.key === 'Enter') shorten(); });
+    copyBtn.addEventListener('click', async () => {
+      const text = a.textContent.trim();
+      try {
+        await navigator.clipboard.writeText(text);
+        copyBtn.textContent = 'Tersalin!';
+        setTimeout(()=> copyBtn.textContent = 'Copy', 1500);
+      } catch { alert('Gagal menyalin'); }
+    });
+
+    /* Jika ingin ganti provider ke TinyURL (tanpa JSON, mungkin terblokir CORS di sebagian browser):
+       const res = await fetch('https://tinyurl.com/api-create.php?url=' + encodeURIComponent(url));
+       const shortUrl = await res.text();
+    */
+  </script>
+</body>
+</html>
